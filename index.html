@@ -1,0 +1,969 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>投資組合追蹤器 · Portfolio Tracker</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@300;400;500&family=Syne:wght@400;500;600;700;800&family=Noto+Sans+TC:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg:#07080f; --surface:#0d0e1a; --surface2:#12131f;
+  --border:#1a1b2e; --text:#e6e6f0; --muted:#4a4a6a;
+  --accent:#6c63ff; --green:#2dd4a0; --red:#f06060;
+  --yellow:#f0bc5c; --blue:#5cb4f0;
+  --mono:'DM Mono',monospace; --display:'Syne',sans-serif; --sans:'Noto Sans TC',sans-serif;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{background:var(--bg);color:var(--text);font-family:var(--sans);min-height:100vh;overflow-x:hidden}
+
+/* noise overlay */
+body::before{content:'';position:fixed;inset:0;pointer-events:none;z-index:999;opacity:.3;
+  background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.04'/%3E%3C/svg%3E")}
+
+/* ── LANDING ── */
+#landing{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:3rem 1.5rem;text-align:center;position:relative}
+#landing::after{content:'';position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:600px;height:600px;background:radial-gradient(circle,rgba(108,99,255,.12) 0%,transparent 70%);pointer-events:none;z-index:-1}
+
+.logo{font-family:var(--display);font-size:.7rem;letter-spacing:.35em;text-transform:uppercase;color:var(--accent);margin-bottom:1.5rem}
+.hero-title{font-family:var(--display);font-size:clamp(2.2rem,6vw,4rem);font-weight:800;line-height:1.1;letter-spacing:-.02em;margin-bottom:1rem}
+.hero-title span{background:linear-gradient(135deg,var(--accent),var(--blue));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+.hero-sub{font-size:.9rem;color:var(--muted);line-height:1.7;max-width:480px;margin:0 auto 2.5rem}
+
+.cta-row{display:flex;gap:.75rem;justify-content:center;flex-wrap:wrap}
+.btn-primary{font-family:var(--mono);font-size:.72rem;letter-spacing:.08em;padding:.75rem 1.75rem;border-radius:8px;border:none;background:var(--accent);color:#fff;cursor:pointer;transition:all .2s;text-transform:uppercase}
+.btn-primary:hover{background:#7c75ff;transform:translateY(-1px);box-shadow:0 8px 24px rgba(108,99,255,.35)}
+.btn-secondary{font-family:var(--mono);font-size:.72rem;letter-spacing:.08em;padding:.75rem 1.75rem;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--muted);cursor:pointer;transition:all .2s;text-transform:uppercase}
+.btn-secondary:hover{border-color:var(--accent);color:var(--text)}
+
+.features{display:grid;grid-template-columns:repeat(3,1fr);gap:1rem;max-width:700px;margin:3rem auto 0;text-align:left}
+.feat{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:1.25rem;animation:fadeUp .5s ease both}
+.feat:nth-child(1){animation-delay:.1s} .feat:nth-child(2){animation-delay:.2s} .feat:nth-child(3){animation-delay:.3s}
+.feat-icon{font-size:1.4rem;margin-bottom:.6rem}
+.feat-title{font-family:var(--display);font-size:.82rem;font-weight:600;margin-bottom:.3rem}
+.feat-desc{font-size:.68rem;color:var(--muted);line-height:1.6}
+
+/* ── SETUP SCREEN ── */
+#setup{display:none;max-width:860px;margin:0 auto;padding:2rem 1.5rem 4rem}
+.setup-header{text-align:center;padding:3rem 0 2.5rem}
+.setup-header h2{font-family:var(--display);font-size:1.8rem;font-weight:700;margin-bottom:.5rem}
+.setup-header p{font-size:.8rem;color:var(--muted)}
+
+/* steps */
+.step-nav{display:flex;gap:0;margin-bottom:2.5rem;background:var(--surface);border:1px solid var(--border);border-radius:10px;overflow:hidden}
+.step-btn{flex:1;padding:.75rem;font-family:var(--mono);font-size:.62rem;letter-spacing:.1em;text-transform:uppercase;border:none;background:none;color:var(--muted);cursor:pointer;transition:all .2s;border-right:1px solid var(--border)}
+.step-btn:last-child{border-right:none}
+.step-btn.active{background:rgba(108,99,255,.12);color:var(--accent)}
+.step-panel{display:none}
+.step-panel.active{display:block;animation:fadeUp .3s ease}
+
+/* input method tabs */
+.method-tabs{display:flex;gap:.5rem;margin-bottom:1.5rem}
+.method-tab{font-family:var(--mono);font-size:.65rem;letter-spacing:.08em;text-transform:uppercase;padding:.4rem 1rem;border-radius:6px;border:1px solid var(--border);background:none;color:var(--muted);cursor:pointer;transition:all .18s}
+.method-tab.active{background:rgba(108,99,255,.1);border-color:rgba(108,99,255,.4);color:var(--accent)}
+
+/* stock input table */
+.stock-input-table{width:100%;border-collapse:collapse}
+.stock-input-table th{font-family:var(--mono);font-size:.58rem;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);padding:.5rem .75rem;text-align:left;border-bottom:1px solid var(--border)}
+.stock-input-table td{padding:.4rem .5rem;border-bottom:1px solid rgba(26,27,46,.5)}
+.stock-row input{width:100%;background:var(--surface2);border:1px solid var(--border);border-radius:5px;color:var(--text);font-family:var(--mono);font-size:.75rem;padding:.35rem .6rem;outline:none;transition:border-color .15s}
+.stock-row input:focus{border-color:var(--accent)}
+.stock-row select{width:100%;background:var(--surface2);border:1px solid var(--border);border-radius:5px;color:var(--text);font-family:var(--mono);font-size:.72rem;padding:.35rem .5rem;outline:none}
+.del-btn{background:none;border:none;color:var(--muted);cursor:pointer;font-size:.9rem;padding:.2rem .4rem;border-radius:4px;transition:color .15s}
+.del-btn:hover{color:var(--red)}
+
+.add-row-btn{font-family:var(--mono);font-size:.65rem;letter-spacing:.08em;text-transform:uppercase;padding:.5rem 1rem;border-radius:6px;border:1px dashed var(--border);background:none;color:var(--muted);cursor:pointer;transition:all .18s;margin-top:.75rem;width:100%}
+.add-row-btn:hover{border-color:var(--accent);color:var(--accent)}
+
+/* CSV drop zone */
+.drop-zone{border:2px dashed var(--border);border-radius:12px;padding:2.5rem;text-align:center;cursor:pointer;transition:all .2s}
+.drop-zone:hover,.drop-zone.dragover{border-color:var(--accent);background:rgba(108,99,255,.05)}
+.drop-zone .dz-icon{font-size:2.5rem;margin-bottom:.75rem}
+.drop-zone p{font-size:.8rem;color:var(--muted);line-height:1.6}
+.drop-zone strong{color:var(--text)}
+#csvFileInput{display:none}
+
+/* section card */
+.section-card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:1.5rem;margin-bottom:1rem}
+.section-card h3{font-family:var(--display);font-size:.9rem;font-weight:600;margin-bottom:1.25rem;display:flex;align-items:center;gap:.5rem}
+
+/* form fields */
+.field-row{display:grid;grid-template-columns:1fr 1fr;gap:.75rem;margin-bottom:.75rem}
+.field{display:flex;flex-direction:column;gap:.35rem}
+.field label{font-family:var(--mono);font-size:.58rem;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.field input,.field select{background:var(--surface2);border:1px solid var(--border);border-radius:6px;color:var(--text);font-family:var(--mono);font-size:.78rem;padding:.5rem .75rem;outline:none;transition:border-color .15s}
+.field input:focus,.field select:focus{border-color:var(--accent)}
+
+/* generate btn */
+.generate-btn{width:100%;padding:1rem;font-family:var(--display);font-size:.95rem;font-weight:700;border-radius:10px;border:none;background:linear-gradient(135deg,var(--accent),#5b52e0);color:#fff;cursor:pointer;transition:all .2s;margin-top:1.5rem;letter-spacing:.02em}
+.generate-btn:hover{transform:translateY(-2px);box-shadow:0 10px 32px rgba(108,99,255,.4)}
+
+/* ── DASHBOARD ── */
+#dashboard{display:none;max-width:1400px;margin:0 auto;padding:0 2rem 4rem}
+
+.dash-header{padding:1.75rem 0 1.25rem;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;background:rgba(7,8,15,.92);backdrop-filter:blur(16px);z-index:100;margin:0 -2rem;padding:1.5rem 2rem}
+.dash-header h1{font-family:var(--display);font-size:1.3rem;font-weight:700}
+.dash-header-right{display:flex;align-items:center;gap:1rem}
+.edit-btn{font-family:var(--mono);font-size:.62rem;letter-spacing:.08em;text-transform:uppercase;padding:.4rem .9rem;border-radius:6px;border:1px solid var(--border);background:none;color:var(--muted);cursor:pointer;transition:all .18s}
+.edit-btn:hover{border-color:var(--accent);color:var(--accent)}
+.update-info{font-family:var(--mono);font-size:.62rem;color:var(--muted);text-align:right}
+.update-info b{display:block;color:var(--text);font-size:.7rem}
+
+/* tab nav */
+.tab-nav{display:flex;gap:.25rem;padding:.75rem 0;border-bottom:1px solid var(--border);position:sticky;top:73px;background:var(--bg);z-index:99}
+.tab-btn{font-family:var(--mono);font-size:.62rem;letter-spacing:.1em;text-transform:uppercase;padding:.4rem .9rem;border-radius:6px;border:1px solid transparent;cursor:pointer;transition:all .2s;background:none;color:var(--muted)}
+.tab-btn.active{background:rgba(108,99,255,.12);border-color:rgba(108,99,255,.35);color:var(--accent)}
+.tab-btn:hover:not(.active){color:var(--text);border-color:var(--border)}
+
+/* summary strip */
+.summary-strip{display:grid;grid-template-columns:repeat(4,1fr);gap:.75rem;margin:1.75rem 0 2rem}
+.s-card{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:1rem 1.25rem;position:relative;overflow:hidden;animation:fadeUp .4s ease both}
+.s-card::after{content:'';position:absolute;top:0;left:0;right:0;height:2px;background:linear-gradient(90deg,var(--accent),transparent)}
+.s-card.g::after{background:linear-gradient(90deg,var(--green),transparent)}
+.s-card.r::after{background:linear-gradient(90deg,var(--red),transparent)}
+.s-card.y::after{background:linear-gradient(90deg,var(--yellow),transparent)}
+.s-label{font-family:var(--mono);font-size:.56rem;letter-spacing:.15em;text-transform:uppercase;color:var(--muted);margin-bottom:.5rem}
+.s-val{font-family:var(--mono);font-size:1.25rem;font-weight:500;letter-spacing:-.02em;line-height:1}
+.s-sub{font-family:var(--mono);font-size:.68rem;margin-top:.3rem}
+.pos{color:var(--green)} .neg{color:var(--red)} .neu{color:var(--yellow)}
+
+/* section header */
+.sec-hd{display:flex;align-items:center;gap:.75rem;margin:2rem 0 .75rem}
+.sec-hd h2{font-family:var(--mono);font-size:.58rem;letter-spacing:.18em;text-transform:uppercase;color:var(--muted);white-space:nowrap}
+.sec-hd .ln{flex:1;height:1px;background:var(--border)}
+.sec-hd .bdg{font-family:var(--mono);font-size:.56rem;padding:.18rem .55rem;border-radius:100px;border:1px solid var(--border);color:var(--muted)}
+
+/* holdings table */
+.h-table{width:100%;border-collapse:collapse;font-size:.78rem}
+.h-table th{font-family:var(--mono);font-size:.56rem;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);padding:.5rem .9rem;text-align:left;border-bottom:1px solid var(--border);font-weight:400}
+.h-table th:not(:first-child){text-align:right}
+.h-table td{padding:.8rem .9rem;border-bottom:1px solid rgba(26,27,46,.5);vertical-align:middle}
+.h-table td:not(:first-child){text-align:right;font-family:var(--mono)}
+.h-table tr{transition:background .15s;animation:fadeUp .3s ease both}
+.h-table tr:hover{background:rgba(108,99,255,.03)}
+.sname{font-weight:500;font-size:.82rem;display:block}
+.scode{font-family:var(--mono);font-size:.6rem;color:var(--muted);margin-top:.1rem;display:block}
+
+/* signal badges */
+.sig{display:inline-flex;align-items:center;font-family:var(--mono);font-size:.6rem;padding:.22rem .6rem;border-radius:5px;font-weight:500;letter-spacing:.04em;text-transform:uppercase}
+.sig-hold{background:rgba(74,74,106,.2);color:var(--muted);border:1px solid rgba(74,74,106,.3)}
+.sig-buy{background:rgba(45,212,160,.1);color:var(--green);border:1px solid rgba(45,212,160,.25)}
+.sig-warn{background:rgba(240,188,92,.1);color:var(--yellow);border:1px solid rgba(240,188,92,.25)}
+.sig-stop{background:rgba(240,96,96,.1);color:var(--red);border:1px solid rgba(240,96,96,.25)}
+
+/* mini bar */
+.ret-bar{display:flex;flex-direction:column;align-items:flex-end;gap:.25rem}
+.bar-t{width:68px;height:3px;background:var(--border);border-radius:2px;overflow:hidden}
+.bar-f{height:100%;border-radius:2px}
+
+/* chart row */
+.chart-row{display:grid;grid-template-columns:1fr 1fr;gap:1rem;margin-bottom:1.5rem}
+.chart-card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:1.5rem}
+.chart-card h3{font-family:var(--mono);font-size:.58rem;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);margin-bottom:1.25rem}
+
+/* donut */
+.donut-wrap{display:flex;align-items:center;gap:1.5rem}
+.leg-item{display:flex;align-items:center;justify-content:space-between;padding:.32rem 0;border-bottom:1px solid rgba(26,27,46,.5);font-family:var(--mono);font-size:.66rem}
+.leg-item:last-child{border-bottom:none}
+.leg-name{display:flex;align-items:center;gap:.4rem;color:var(--muted)}
+.leg-dot{width:6px;height:6px;border-radius:50%;flex-shrink:0}
+
+/* hbar chart */
+.hbar-row{display:flex;align-items:center;gap:.7rem;margin-bottom:.55rem}
+.hbar-label{font-family:var(--mono);font-size:.6rem;color:var(--muted);width:64px;text-align:right;flex-shrink:0}
+.hbar-outer{flex:1;height:20px;background:var(--surface2);border-radius:4px;overflow:hidden}
+.hbar-inner{height:100%;border-radius:4px;display:flex;align-items:center;padding-left:.45rem;font-family:var(--mono);font-size:.6rem;font-weight:500;transition:width 1s cubic-bezier(.16,1,.3,1);min-width:2rem;white-space:nowrap}
+
+/* AI bubble */
+#claudeBubble{position:fixed;bottom:2rem;right:2rem;z-index:9998;display:flex;flex-direction:column;align-items:flex-end;gap:.6rem}
+.bubble-btn{width:52px;height:52px;border-radius:50%;background:linear-gradient(135deg,var(--accent),#5b52e0);border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 20px rgba(108,99,255,.45);transition:transform .2s,box-shadow .2s;font-size:1.3rem}
+.bubble-btn:hover{transform:scale(1.08);box-shadow:0 6px 28px rgba(108,99,255,.6)}
+.bubble-menu{display:none;flex-direction:column;gap:.4rem;align-items:flex-end}
+.bubble-menu.open{display:flex;animation:fadeUp .2s ease}
+.bubble-item{display:flex;align-items:center;gap:.5rem;cursor:pointer;background:var(--surface);border:1px solid var(--border);border-radius:100px;padding:.4rem .85rem .4rem .55rem;font-family:var(--mono);font-size:.65rem;color:var(--text);box-shadow:0 2px 12px rgba(0,0,0,.3);transition:border-color .15s,background .15s;text-decoration:none;white-space:nowrap}
+.bubble-item:hover{border-color:var(--accent);background:var(--surface2)}
+
+/* tab panels */
+.tab-panel{display:none}
+.tab-panel.active{display:block}
+
+/* analysis panel */
+.analysis-panel{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:1.5rem;margin-top:1.5rem}
+.analysis-panel h3{font-family:var(--mono);font-size:.58rem;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);margin-bottom:1rem}
+.analysis-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:.75rem;margin-bottom:1.5rem}
+.a-card{background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:1.1rem;cursor:pointer;transition:border-color .18s}
+.a-card:hover{border-color:var(--accent)}
+.a-card-label{font-family:var(--mono);font-size:.56rem;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin-bottom:.4rem}
+.a-card-title{font-size:.82rem;font-weight:600;margin-bottom:.3rem}
+.a-card-desc{font-size:.65rem;color:var(--muted);line-height:1.5}
+.signal-item{display:flex;gap:.7rem;padding:.8rem .95rem;background:var(--surface2);border:1px solid var(--border);border-radius:8px;margin-bottom:.55rem;animation:fadeUp .3s ease both}
+.signal-item-icon{font-size:1rem;flex-shrink:0;margin-top:.05rem}
+.signal-item-body h4{font-weight:600;font-size:.78rem;margin-bottom:.2rem}
+.signal-item-body p{font-size:.69rem;color:var(--muted);line-height:1.65}
+
+/* animations */
+@keyframes fadeUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* mobile */
+@media(max-width:768px){
+  .features{grid-template-columns:1fr}
+  .summary-strip{grid-template-columns:repeat(2,1fr)}
+  .chart-row{grid-template-columns:1fr}
+  .analysis-grid{grid-template-columns:1fr}
+  #dashboard{padding:0 1rem 4rem}
+  .dash-header{margin:0 -1rem;padding:1.25rem 1rem}
+  .field-row{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+
+<!-- ══ LANDING ══ -->
+<div id="landing">
+  <div class="logo">Portfolio Tracker</div>
+  <h1 class="hero-title">你的<span>投資組合</span><br>一目瞭然</h1>
+  <p class="hero-sub">輸入持倉數據，自動計算損益、顯示停利停損訊號、一鍵問 Claude 分析。免費、免登入、資料不離開你的瀏覽器。</p>
+  <div class="cta-row">
+    <button class="btn-primary" onclick="showSetup()">開始建立我的儀表板</button>
+    <button class="btn-secondary" onclick="loadDemo()">看範例</button>
+  </div>
+  <div class="features">
+    <div class="feat">
+      <div class="feat-icon">📊</div>
+      <div class="feat-title">即時損益計算</div>
+      <div class="feat-desc">輸入均價與股數，自動計算報酬率與帳面損益。</div>
+    </div>
+    <div class="feat">
+      <div class="feat-icon">🎯</div>
+      <div class="feat-title">停利停損訊號</div>
+      <div class="feat-desc">自訂目標價，系統自動標示當前操作建議。</div>
+    </div>
+    <div class="feat">
+      <div class="feat-icon">🤖</div>
+      <div class="feat-title">一鍵問 Claude</div>
+      <div class="feat-desc">帶著你的持倉數據直接問 Claude，取得個人化建議。</div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ SETUP ══ -->
+<div id="setup">
+  <div class="setup-header">
+    <h2>建立你的儀表板</h2>
+    <p>填入持倉資料，幾秒鐘生成專屬追蹤頁面</p>
+  </div>
+
+  <div class="step-nav">
+    <button class="step-btn active" data-step="0" onclick="goStep(0)">① 基本設定</button>
+    <button class="step-btn" data-step="1" onclick="goStep(1)">② 台股持倉</button>
+    <button class="step-btn" data-step="2" onclick="goStep(2)">③ 美股持倉</button>
+    <button class="step-btn" data-step="3" onclick="goStep(3)">④ 完成</button>
+  </div>
+
+  <!-- Step 0: 基本設定 -->
+  <div class="step-panel active" id="step0">
+    <div class="section-card">
+      <h3>⚙️ 基本設定</h3>
+      <div class="field-row">
+        <div class="field">
+          <label>儀表板名稱</label>
+          <input type="text" id="dashName" placeholder="例：我的投資組合" value="我的投資組合">
+        </div>
+        <div class="field">
+          <label>主要幣別顯示</label>
+          <select id="mainCurrency">
+            <option value="TWD">台幣 TWD</option>
+            <option value="USD">美元 USD</option>
+          </select>
+        </div>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label>現金部位 (TWD)</label>
+          <input type="number" id="cashTWD" placeholder="0" value="0">
+        </div>
+        <div class="field">
+          <label>現金部位 (USD)</label>
+          <input type="number" id="cashUSD" placeholder="0" value="0">
+        </div>
+      </div>
+    </div>
+    <button class="btn-primary" style="width:100%;margin-top:.5rem" onclick="goStep(1)">下一步：台股持倉 →</button>
+  </div>
+
+  <!-- Step 1: 台股 -->
+  <div class="step-panel" id="step1">
+    <div class="section-card">
+      <h3>🇹🇼 台股持倉</h3>
+      <div class="method-tabs">
+        <button class="method-tab active" onclick="switchMethod('tw','manual')">手動輸入</button>
+        <button class="method-tab" onclick="switchMethod('tw','csv')">上傳 CSV</button>
+      </div>
+
+      <div id="tw-manual">
+        <table class="stock-input-table">
+          <thead><tr>
+            <th>股票代號</th><th>名稱</th><th>股數</th><th>均價(TWD)</th><th>現價(TWD)</th><th>類型</th><th></th>
+          </tr></thead>
+          <tbody id="twStockBody"></tbody>
+        </table>
+        <button class="add-row-btn" onclick="addStockRow('tw')">＋ 新增股票</button>
+      </div>
+
+      <div id="tw-csv" style="display:none">
+        <div class="drop-zone" id="twDropZone" onclick="document.getElementById('twCsvInput').click()" ondragover="dragOver(event,'twDropZone')" ondragleave="dragLeave('twDropZone')" ondrop="dropFile(event,'tw')">
+          <div class="dz-icon">📂</div>
+          <p>點擊或拖曳 <strong>證券未實現彙總.csv</strong><br>從你的券商後台匯出後直接拖進來</p>
+        </div>
+        <input type="file" id="twCsvInput" accept=".csv" onchange="handleCsvFile(event,'tw')">
+        <div id="twCsvPreview" style="margin-top:1rem"></div>
+      </div>
+    </div>
+    <div style="display:flex;gap:.75rem;margin-top:.5rem">
+      <button class="btn-secondary" style="flex:1" onclick="goStep(0)">← 上一步</button>
+      <button class="btn-primary" style="flex:2" onclick="goStep(2)">下一步：美股持倉 →</button>
+    </div>
+  </div>
+
+  <!-- Step 2: 美股 -->
+  <div class="step-panel" id="step2">
+    <div class="section-card">
+      <h3>🇺🇸 美股持倉</h3>
+      <div class="method-tabs">
+        <button class="method-tab active" onclick="switchMethod('us','manual')">手動輸入</button>
+        <button class="method-tab" onclick="switchMethod('us','csv')">上傳 CSV</button>
+      </div>
+
+      <div id="us-manual">
+        <table class="stock-input-table">
+          <thead><tr>
+            <th>代號</th><th>名稱</th><th>股數</th><th>均價(USD)</th><th>現價(USD)</th><th>類型</th><th></th>
+          </tr></thead>
+          <tbody id="usStockBody"></tbody>
+        </table>
+        <button class="add-row-btn" onclick="addStockRow('us')">＋ 新增股票</button>
+      </div>
+
+      <div id="us-csv" style="display:none">
+        <div class="drop-zone" id="usDropZone" onclick="document.getElementById('usCsvInput').click()" ondragover="dragOver(event,'usDropZone')" ondragleave="dragLeave('usDropZone')" ondrop="dropFile(event,'us')">
+          <div class="dz-icon">📂</div>
+          <p>點擊或拖曳 <strong>複委託庫存.csv</strong><br>支援大部分台灣券商的匯出格式</p>
+        </div>
+        <input type="file" id="usCsvInput" accept=".csv" onchange="handleCsvFile(event,'us')">
+        <div id="usCsvPreview" style="margin-top:1rem"></div>
+      </div>
+    </div>
+    <div style="display:flex;gap:.75rem;margin-top:.5rem">
+      <button class="btn-secondary" style="flex:1" onclick="goStep(1)">← 上一步</button>
+      <button class="btn-primary" style="flex:2" onclick="goStep(3)">下一步：確認 →</button>
+    </div>
+  </div>
+
+  <!-- Step 3: 完成 -->
+  <div class="step-panel" id="step3">
+    <div class="section-card" style="text-align:center;padding:2.5rem">
+      <div style="font-size:3rem;margin-bottom:1rem">🎉</div>
+      <h3 style="font-size:1.1rem;margin-bottom:.5rem;justify-content:center">準備好了！</h3>
+      <p style="font-size:.78rem;color:var(--muted);margin-bottom:.5rem" id="summaryText">—</p>
+      <p style="font-size:.72rem;color:var(--muted)">點擊下方按鈕生成你的個人儀表板</p>
+    </div>
+    <button class="generate-btn" onclick="generateDashboard()">🚀 生成我的儀表板</button>
+  </div>
+</div>
+
+<!-- ══ DASHBOARD ══ -->
+<div id="dashboard">
+  <div class="dash-header">
+    <div>
+      <div style="font-family:var(--mono);font-size:.58rem;letter-spacing:.18em;text-transform:uppercase;color:var(--accent);margin-bottom:.25rem">Portfolio Tracker</div>
+      <h1 id="dashTitle">我的投資組合</h1>
+    </div>
+    <div class="dash-header-right">
+      <button class="edit-btn" onclick="backToSetup()">✏️ 編輯持倉</button>
+      <div class="update-info">
+        資料更新
+        <b id="updateTime">—</b>
+      </div>
+    </div>
+  </div>
+
+  <div class="tab-nav">
+    <button class="tab-btn active" data-tab="overview">總覽</button>
+    <button class="tab-btn" data-tab="holdings">持倉明細</button>
+    <button class="tab-btn" data-tab="analysis">智能分析</button>
+  </div>
+
+  <div style="padding-top:1.5rem">
+
+    <!-- Overview Tab -->
+    <div class="tab-panel active" id="tab-overview">
+      <div class="summary-strip" id="summaryStrip"></div>
+      <div class="chart-row">
+        <div class="chart-card">
+          <h3>資產配置</h3>
+          <div class="donut-wrap">
+            <svg id="donutSvg" width="110" height="110" viewBox="0 0 110 110" style="flex-shrink:0"></svg>
+            <div id="donutLegend" style="flex:1"></div>
+          </div>
+        </div>
+        <div class="chart-card">
+          <h3>個股報酬率</h3>
+          <div id="returnChart"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Holdings Tab -->
+    <div class="tab-panel" id="tab-holdings">
+      <div class="sec-hd"><h2>台股</h2><div class="ln"></div><div class="bdg">TWD</div></div>
+      <table class="h-table">
+        <thead><tr>
+          <th>標的</th><th>均價</th><th>股數</th><th>現價</th><th>報酬率</th><th>市值</th><th>損益</th><th>訊號</th>
+        </tr></thead>
+        <tbody id="twHoldBody"></tbody>
+      </table>
+
+      <div class="sec-hd" style="margin-top:2rem"><h2>美股</h2><div class="ln"></div><div class="bdg">USD</div></div>
+      <table class="h-table">
+        <thead><tr>
+          <th>標的</th><th>均價</th><th>股數</th><th>現價</th><th>報酬率</th><th>市值</th><th>損益</th><th>訊號</th>
+        </tr></thead>
+        <tbody id="usHoldBody"></tbody>
+      </table>
+    </div>
+
+    <!-- Analysis Tab -->
+    <div class="tab-panel" id="tab-analysis">
+      <div class="analysis-grid">
+        <div class="a-card" onclick="runAnalysis('health')">
+          <div class="a-card-label">分析一</div>
+          <div class="a-card-title">整體健康度</div>
+          <div class="a-card-desc">組合配置、集中度、整體報酬評估</div>
+        </div>
+        <div class="a-card" onclick="runAnalysis('risk')">
+          <div class="a-card-label">分析二</div>
+          <div class="a-card-title">風險警示</div>
+          <div class="a-card-desc">虧損部位、過度集中、未鎖利標的</div>
+        </div>
+        <div class="a-card" onclick="runAnalysis('action')">
+          <div class="a-card-label">分析三</div>
+          <div class="a-card-title">建議行動</div>
+          <div class="a-card-desc">現在最該做的 3 件事</div>
+        </div>
+      </div>
+      <div class="analysis-panel">
+        <h3 id="analysisPanelTitle">點擊上方卡片開始分析</h3>
+        <div id="analysisOutput" style="color:var(--muted);font-size:.75rem">選擇分析項目，系統根據你的持倉給出即時建議。</div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- Claude Bubble -->
+<div id="claudeBubble" style="display:none">
+  <div class="bubble-menu" id="bubbleMenu">
+    <a class="bubble-item" href="#" onclick="openClaude('portfolio');return false;"><span>📊</span> 分析我的持倉</a>
+    <a class="bubble-item" href="#" onclick="openClaude('risk');return false;"><span>⚠️</span> 風險警示</a>
+    <a class="bubble-item" href="#" onclick="openClaude('buy');return false;"><span>🎯</span> 現在可以買什麼</a>
+  </div>
+  <button class="bubble-btn" onclick="toggleBubble()" title="問 Claude">💬</button>
+</div>
+
+<script>
+// ── STATE ──
+let portfolio = { name:'', tw:[], us:[], cashTWD:0, cashUSD:0 };
+let twRowId = 0, usRowId = 0;
+
+// ── NAVIGATION ──
+function showSetup() {
+  document.getElementById('landing').style.display = 'none';
+  document.getElementById('setup').style.display = 'block';
+  addStockRow('tw'); addStockRow('us');
+}
+
+function backToSetup() {
+  document.getElementById('dashboard').style.display = 'none';
+  document.getElementById('setup').style.display = 'block';
+  document.getElementById('claudeBubble').style.display = 'none';
+  goStep(0);
+}
+
+let currentStep = 0;
+function goStep(n) {
+  document.querySelectorAll('.step-panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.step-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('step'+n).classList.add('active');
+  document.querySelector(`[data-step="${n}"]`).classList.add('active');
+  currentStep = n;
+  if (n === 3) updateSummaryText();
+}
+
+function updateSummaryText() {
+  const twRows = document.querySelectorAll('#twStockBody .stock-row');
+  const usRows = document.querySelectorAll('#usStockBody .stock-row');
+  let tw = 0, us = 0;
+  twRows.forEach(r => { if (r.querySelector('[data-field="code"]').value.trim()) tw++; });
+  usRows.forEach(r => { if (r.querySelector('[data-field="code"]').value.trim()) us++; });
+  document.getElementById('summaryText').textContent = `台股 ${tw} 檔 · 美股 ${us} 檔`;
+}
+
+// ── STOCK ROW MANAGEMENT ──
+function addStockRow(market) {
+  const id = market === 'tw' ? ++twRowId : ++usRowId;
+  const tbody = document.getElementById(market+'StockBody');
+  const typeOpts = market === 'tw'
+    ? ['存股','波段','ETF','基金']
+    : ['存股','波段','ETF'];
+  const row = document.createElement('tr');
+  row.className = 'stock-row';
+  row.dataset.id = id;
+  row.innerHTML = `
+    <td><input data-field="code" placeholder="${market==='tw'?'0050':'NVDA'}" style="width:80px"></td>
+    <td><input data-field="name" placeholder="名稱" style="width:90px"></td>
+    <td><input data-field="shares" type="number" placeholder="0" style="width:80px"></td>
+    <td><input data-field="cost" type="number" placeholder="0.00" step="0.01" style="width:90px"></td>
+    <td><input data-field="price" type="number" placeholder="0.00" step="0.01" style="width:90px"></td>
+    <td><select data-field="type" style="width:70px">${typeOpts.map(o=>`<option>${o}</option>`).join('')}</select></td>
+    <td><button class="del-btn" onclick="this.closest('tr').remove()">✕</button></td>`;
+  tbody.appendChild(row);
+}
+
+function getStockRows(market) {
+  const rows = document.querySelectorAll('#'+market+'StockBody .stock-row');
+  const result = [];
+  rows.forEach(row => {
+    const code = row.querySelector('[data-field="code"]').value.trim();
+    if (!code) return;
+    result.push({
+      code,
+      name: row.querySelector('[data-field="name"]').value.trim() || code,
+      shares: parseFloat(row.querySelector('[data-field="shares"]').value) || 0,
+      cost: parseFloat(row.querySelector('[data-field="cost"]').value) || 0,
+      price: parseFloat(row.querySelector('[data-field="price"]').value) || 0,
+      type: row.querySelector('[data-field="type"]').value,
+      market,
+    });
+  });
+  return result;
+}
+
+// ── CSV HANDLING ──
+function switchMethod(market, method) {
+  document.querySelectorAll(`#${market === 'tw' ? 'step1' : 'step2'} .method-tab`)
+    .forEach(t => t.classList.remove('active'));
+  event.target.classList.add('active');
+  document.getElementById(`${market}-manual`).style.display = method === 'manual' ? 'block' : 'none';
+  document.getElementById(`${market}-csv`).style.display = method === 'csv' ? 'block' : 'none';
+}
+
+function dragOver(e, id) { e.preventDefault(); document.getElementById(id).classList.add('dragover'); }
+function dragLeave(id) { document.getElementById(id).classList.remove('dragover'); }
+function dropFile(e, market) {
+  e.preventDefault();
+  dragLeave(market === 'tw' ? 'twDropZone' : 'usDropZone');
+  const file = e.dataTransfer.files[0];
+  if (file) parseCsv(file, market);
+}
+function handleCsvFile(e, market) {
+  const file = e.target.files[0];
+  if (file) parseCsv(file, market);
+}
+
+function parseCsv(file, market) {
+  const reader = new FileReader();
+  reader.onload = e => {
+    const lines = e.target.result.split('\n').filter(l => l.trim());
+    const rows = [];
+    // Try to detect format by header
+    const header = lines[0];
+    if (market === 'tw') {
+      // Format: 股票名稱,股數,總損益,交易別,成交均價,市價,...
+      lines.slice(1).forEach(line => {
+        const cols = line.split(',');
+        if (!cols[0] || cols[0].includes('總')) return;
+        const name = cols[0]?.trim();
+        const shares = parseFloat(cols[1]?.replace(/,/g,'')) || 0;
+        const cost = parseFloat(cols[4]) || 0;
+        const price = parseFloat(cols[5]) || 0;
+        if (name && shares) rows.push({name, shares, cost, price, code:'', type:'存股', market});
+      });
+    } else {
+      // Format: 代號,股票名稱,最新價,目前庫存,...,均價,...
+      lines.slice(1).forEach(line => {
+        const cols = line.split(',');
+        if (!cols[0]?.trim()) return;
+        const code = cols[0]?.trim();
+        const name = cols[1]?.trim() || code;
+        const price = parseFloat(cols[2]) || 0;
+        const shares = parseFloat(cols[3]?.replace(/,/g,'')) || 0;
+        const cost = parseFloat(cols[8]) || 0;
+        if (code && shares) rows.push({code, name, shares, cost, price, type:'波段', market});
+      });
+    }
+
+    // Populate manual table
+    const tbody = document.getElementById(market+'StockBody');
+    tbody.innerHTML = '';
+    twRowId = 0; usRowId = 0;
+    rows.forEach(r => {
+      addStockRow(market);
+      const lastRow = tbody.lastElementChild;
+      if (r.code) lastRow.querySelector('[data-field="code"]').value = r.code;
+      lastRow.querySelector('[data-field="name"]').value = r.name;
+      lastRow.querySelector('[data-field="shares"]').value = r.shares;
+      lastRow.querySelector('[data-field="cost"]').value = r.cost;
+      lastRow.querySelector('[data-field="price"]').value = r.price;
+    });
+
+    // Show preview
+    const preview = document.getElementById(market+'CsvPreview');
+    preview.innerHTML = `<div style="font-family:var(--mono);font-size:.68rem;color:var(--green);padding:.5rem">✓ 已解析 ${rows.length} 筆持倉</div>`;
+
+    // Switch to manual view to show results
+    document.getElementById(`${market}-manual`).style.display = 'block';
+    document.getElementById(`${market}-csv`).style.display = 'none';
+  };
+  reader.readAsText(file, 'UTF-8');
+}
+
+// ── GENERATE DASHBOARD ──
+function generateDashboard() {
+  portfolio.name = document.getElementById('dashName').value || '我的投資組合';
+  portfolio.cashTWD = parseFloat(document.getElementById('cashTWD').value) || 0;
+  portfolio.cashUSD = parseFloat(document.getElementById('cashUSD').value) || 0;
+  portfolio.tw = getStockRows('tw');
+  portfolio.us = getStockRows('us');
+
+  if (portfolio.tw.length === 0 && portfolio.us.length === 0) {
+    alert('請至少輸入一筆持倉資料');
+    return;
+  }
+
+  document.getElementById('setup').style.display = 'none';
+  document.getElementById('dashboard').style.display = 'block';
+  document.getElementById('claudeBubble').style.display = 'flex';
+  document.getElementById('dashTitle').textContent = portfolio.name;
+  document.getElementById('updateTime').textContent = new Date().toLocaleString('zh-TW',
+    {year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'});
+
+  renderDashboard();
+}
+
+// ── RENDER DASHBOARD ──
+function calcStats() {
+  let twValue=0, twCost=0, usValue=0, usCost=0;
+  portfolio.tw.forEach(s => {
+    twValue += s.price * s.shares;
+    twCost  += s.cost  * s.shares;
+  });
+  portfolio.us.forEach(s => {
+    usValue += s.price * s.shares;
+    usCost  += s.cost  * s.shares;
+  });
+  const twPnl = twValue - twCost;
+  const usPnl = usValue - usCost;
+  const twRet = twCost ? twPnl/twCost*100 : 0;
+  const usRet = usCost ? usPnl/usCost*100 : 0;
+  const total = twValue + portfolio.cashTWD;
+  return { twValue, twCost, twPnl, twRet, usValue, usCost, usPnl, usRet, total };
+}
+
+function pctColor(r) {
+  if (r > 0) return `<span class="pos">+${r.toFixed(2)}%</span>`;
+  if (r < 0) return `<span class="neg">${r.toFixed(2)}%</span>`;
+  return `<span>${r.toFixed(2)}%</span>`;
+}
+function fmtTW(n) { return 'NT$'+Math.round(n).toLocaleString('zh-TW'); }
+function fmtUS(n) { return '$'+n.toFixed(2); }
+
+function renderDashboard() {
+  const st = calcStats();
+
+  // Summary strip
+  const strip = document.getElementById('summaryStrip');
+  strip.innerHTML = `
+    <div class="s-card" style="animation-delay:.05s">
+      <div class="s-label">台股總現值</div>
+      <div class="s-val">${fmtTW(st.twValue)}</div>
+      <div class="s-sub ${st.twRet>=0?'pos':'neg'}">${st.twRet>=0?'+':''}${st.twRet.toFixed(2)}%</div>
+    </div>
+    <div class="s-card g" style="animation-delay:.1s">
+      <div class="s-label">台股損益</div>
+      <div class="s-val ${st.twPnl>=0?'pos':'neg'}">${st.twPnl>=0?'+':''}${fmtTW(st.twPnl)}</div>
+      <div class="s-sub" style="color:var(--muted)">成本 ${fmtTW(st.twCost)}</div>
+    </div>
+    <div class="s-card" style="animation-delay:.15s">
+      <div class="s-label">美股總現值 USD</div>
+      <div class="s-val">${fmtUS(st.usValue)}</div>
+      <div class="s-sub ${st.usRet>=0?'pos':'neg'}">${st.usRet>=0?'+':''}${st.usRet.toFixed(2)}%</div>
+    </div>
+    <div class="s-card ${st.usPnl>=0?'g':'r'}" style="animation-delay:.2s">
+      <div class="s-label">美股損益 USD</div>
+      <div class="s-val ${st.usPnl>=0?'pos':'neg'}">${st.usPnl>=0?'+':''}${fmtUS(st.usPnl)}</div>
+      <div class="s-sub" style="color:var(--muted)">成本 ${fmtUS(st.usCost)}</div>
+    </div>`;
+
+  // Holdings tables
+  renderHoldTable(portfolio.tw, 'twHoldBody', false);
+  renderHoldTable(portfolio.us, 'usHoldBody', true);
+
+  // Charts
+  renderDonut(st);
+  renderReturnChart();
+}
+
+function getSignal(s, isUS) {
+  const ret = s.cost ? (s.price - s.cost)/s.cost*100 : 0;
+  if (ret <= -8) return {cls:'sig-stop', lbl:'⚠ 留意'};
+  if (ret >= 30) return {cls:'sig-warn', lbl:'考慮減碼'};
+  if (ret >= 15) return {cls:'sig-buy',  lbl:'持有觀察'};
+  return {cls:'sig-hold', lbl:'持有'};
+}
+
+function renderHoldTable(stocks, tbodyId, isUS) {
+  const tbody = document.getElementById(tbodyId);
+  tbody.innerHTML = '';
+  if (stocks.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:1.5rem;font-size:.75rem">尚未輸入持倉</td></tr>`;
+    return;
+  }
+  stocks.forEach((s, i) => {
+    const ret = s.cost ? (s.price-s.cost)/s.cost*100 : 0;
+    const value = s.price * s.shares;
+    const pnl = (s.price-s.cost) * s.shares;
+    const sig = getSignal(s, isUS);
+    const fmt = isUS ? fmtUS : fmtTW;
+    const barColor = ret >= 0 ? 'var(--green)' : 'var(--red)';
+    const barW = Math.min(Math.abs(ret), 80);
+    const tr = document.createElement('tr');
+    tr.style.animationDelay = `${i*0.04}s`;
+    tr.innerHTML = `
+      <td><span class="sname">${s.name}</span><span class="scode">${s.code||s.market}</span></td>
+      <td>${isUS ? fmtUS(s.cost) : fmtTW(s.cost)}</td>
+      <td>${s.shares.toLocaleString('zh-TW')}</td>
+      <td>${isUS ? fmtUS(s.price) : fmtTW(s.price)}</td>
+      <td><div class="ret-bar">${pctColor(ret)}<div class="bar-t"><div class="bar-f" style="width:${barW}%;background:${barColor}"></div></div></div></td>
+      <td>${isUS ? fmtUS(value) : fmtTW(value)}</td>
+      <td class="${pnl>=0?'pos':'neg'}">${pnl>=0?'+':''}${isUS?fmtUS(pnl):fmtTW(pnl)}</td>
+      <td><span class="sig ${sig.cls}">${sig.lbl}</span></td>`;
+    tbody.appendChild(tr);
+  });
+}
+
+function renderDonut(st) {
+  const total = st.twValue + st.usValue + (portfolio.cashTWD||0);
+  if (total === 0) return;
+  const slices = [
+    { label:'台股', val:st.twValue, color:'#6c63ff' },
+    { label:'美股', val:st.usValue*31.5, color:'#2dd4a0' },
+    { label:'現金', val:portfolio.cashTWD||0, color:'#f0bc5c' },
+  ].filter(s=>s.val>0);
+
+  const r=40, cx=55, cy=55, circ=2*Math.PI*r;
+  let offset=0;
+  const svg = document.getElementById('donutSvg');
+  svg.innerHTML = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="#1a1b2e" stroke-width="15"/>`;
+  slices.forEach(s => {
+    const pct = s.val/total;
+    const dash = pct*circ;
+    const el = document.createElementNS('http://www.w3.org/2000/svg','circle');
+    el.setAttribute('cx',cx); el.setAttribute('cy',cy); el.setAttribute('r',r);
+    el.setAttribute('fill','none'); el.setAttribute('stroke',s.color);
+    el.setAttribute('stroke-width','15');
+    el.setAttribute('stroke-dasharray',`${dash} ${circ-dash}`);
+    el.setAttribute('stroke-dashoffset',`${-offset}`);
+    el.setAttribute('transform',`rotate(-90 ${cx} ${cy})`);
+    svg.appendChild(el);
+    offset += dash;
+  });
+
+  const legend = document.getElementById('donutLegend');
+  legend.innerHTML = slices.map(s=>`
+    <div class="leg-item">
+      <span class="leg-name"><span class="leg-dot" style="background:${s.color}"></span>${s.label}</span>
+      <span>${(s.val/total*100).toFixed(0)}%</span>
+    </div>`).join('');
+}
+
+function renderReturnChart() {
+  const all = [...portfolio.tw, ...portfolio.us]
+    .filter(s=>s.price&&s.cost)
+    .map(s=>({
+      label:s.name.length>5?s.name.slice(0,5)+'..':s.name,
+      ret:((s.price-s.cost)/s.cost*100),
+      color:s.price>=s.cost?'var(--green)':'var(--red)'
+    }))
+    .sort((a,b)=>b.ret-a.ret)
+    .slice(0,10);
+
+  if (all.length === 0) return;
+  const max = Math.max(...all.map(d=>Math.abs(d.ret)), 1);
+  const container = document.getElementById('returnChart');
+  container.innerHTML = '';
+  all.forEach(d => {
+    const pct = (Math.abs(d.ret)/max)*100;
+    const sign = d.ret>=0?'+':'';
+    const div = document.createElement('div');
+    div.className = 'hbar-row';
+    div.innerHTML = `
+      <span class="hbar-label">${d.label}</span>
+      <div class="hbar-outer">
+        <div class="hbar-inner" style="width:0%;background:${d.color};color:${d.ret<0?'#fff':'#07080f'}"
+             data-w="${pct}">${sign}${d.ret.toFixed(1)}%</div>
+      </div>`;
+    container.appendChild(div);
+  });
+  setTimeout(()=>{
+    container.querySelectorAll('.hbar-inner').forEach(b=>{ b.style.width=b.dataset.w+'%'; });
+  },150);
+}
+
+// ── TABS ──
+document.addEventListener('click', e => {
+  const btn = e.target.closest('.tab-btn');
+  if (!btn || !btn.dataset.tab) return;
+  document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
+  document.querySelectorAll('.tab-panel').forEach(p=>p.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById('tab-'+btn.dataset.tab).classList.add('active');
+});
+
+// ── ANALYSIS ENGINE ──
+function fmtSig(icon,title,body,color){
+  return `<div class="signal-item" style="border-left-color:${color}">
+    <div class="signal-item-icon">${icon}</div>
+    <div class="signal-item-body"><h4 style="color:${color}">${title}</h4><p>${body}</p></div>
+  </div>`;
+}
+
+function runAnalysis(mode) {
+  const titles = {health:'整體健康度',risk:'風險警示',action:'建議行動'};
+  document.getElementById('analysisPanelTitle').textContent = titles[mode];
+  const out = document.getElementById('analysisOutput');
+  out.innerHTML = '<div style="color:var(--muted);font-size:.75rem">分析中...</div>';
+  setTimeout(()=>{
+    const st = calcStats();
+    const allStocks = [...portfolio.tw,...portfolio.us];
+    const losers = allStocks.filter(s=>s.price&&s.cost&&((s.price-s.cost)/s.cost)<-0.05);
+    const bigWinners = allStocks.filter(s=>s.price&&s.cost&&((s.price-s.cost)/s.cost)>0.25);
+    const totalHoldings = portfolio.tw.length + portfolio.us.length;
+    let html = '';
+
+    if (mode==='health') {
+      const totalRet = (st.twCost+st.usCost) ? (st.twPnl+st.usPnl*31.5)/(st.twCost+st.usCost*31.5)*100 : 0;
+      html += fmtSig('📊','整體報酬概況',
+        `台股 ${st.twRet>=0?'+':''}${st.twRet.toFixed(1)}%，美股 ${st.usRet>=0?'+':''}${st.usRet.toFixed(1)}%。共持有 ${totalHoldings} 檔標的。`,
+        'var(--accent)');
+      if (portfolio.tw.length > 0 && portfolio.us.length === 0)
+        html += fmtSig('⚠️','地區集中風險','目前僅持有台股，建議考慮配置部分美股 ETF（如 QQQ、VTI）分散地區風險。','var(--yellow)');
+      if (totalRet > 20)
+        html += fmtSig('💡','整體獲利不錯','組合報酬率超過 20%，可考慮部分獲利了結，降低回撤風險。','var(--blue)');
+      else if (totalRet < -10)
+        html += fmtSig('🔴','整體虧損較大','組合整體報酬為負，建議檢視各部位是否仍符合原始投資邏輯。','var(--red)');
+      else
+        html += fmtSig('✅','組合狀態正常','整體配置在合理範圍，繼續持有並定期檢視。','var(--green)');
+
+    } else if (mode==='risk') {
+      if (losers.length === 0 && bigWinners.length === 0) {
+        html += fmtSig('✅','目前無重大風險訊號','所有持倉報酬均在 -5% 至 +25% 之間，維持現狀觀察。','var(--green)');
+      }
+      losers.forEach(s=>{
+        const ret = ((s.price-s.cost)/s.cost*100).toFixed(1);
+        html += fmtSig('🔴',`${s.name} 虧損 ${ret}%`,
+          `成本 ${s.market==='us'?fmtUS(s.cost):fmtTW(s.cost)}，現價 ${s.market==='us'?fmtUS(s.price):fmtTW(s.price)}。建議設定停損點，避免虧損持續擴大。`,
+          'var(--red)');
+      });
+      bigWinners.forEach(s=>{
+        const ret = ((s.price-s.cost)/s.cost*100).toFixed(1);
+        html += fmtSig('💡',`${s.name} 獲利 +${ret}% — 考慮鎖利`,
+          `目前大幅獲利，可考慮部分減碼或設定移動停利，保護已有收益。`,
+          'var(--blue)');
+      });
+
+    } else if (mode==='action') {
+      let actions = [];
+      if (losers.length > 0) actions.push(`設定 ${losers[0].name} 的停損價，跌破再不出場損失會更大`);
+      if (bigWinners.length > 0) actions.push(`${bigWinners[0].name} 已大幅獲利，考慮掛停利單或部分出場`);
+      if (portfolio.tw.length > 0 && portfolio.us.length === 0) actions.push('考慮加入美股 ETF（QQQ 或 VTI）分散地區風險');
+      if (portfolio.us.length > 0 && portfolio.tw.length === 0) actions.push('考慮加入台股 ETF（0050）增加本地配置');
+      actions.push('每月檢視一次各部位是否仍符合原始投資邏輯');
+      if (actions.length > 3) actions = actions.slice(0,3);
+
+      actions.forEach((a,i)=>{
+        html += fmtSig(['①','②','③'][i]||'→', `建議 ${['一','二','三'][i]||''}`, a, 'var(--accent)');
+      });
+    }
+
+    out.innerHTML = html;
+  },200);
+}
+
+// ── CLAUDE BUBBLE ──
+function toggleBubble(){
+  document.getElementById('bubbleMenu').classList.toggle('open');
+}
+document.addEventListener('click', e=>{
+  const b = document.getElementById('claudeBubble');
+  if (b && !b.contains(e.target)) document.getElementById('bubbleMenu').classList.remove('open');
+});
+
+function buildContext() {
+  const lines = [`【${portfolio.name}】`,''];
+  if (portfolio.tw.length){
+    lines.push('台股持倉：');
+    portfolio.tw.forEach(s=>{
+      const ret = s.cost?((s.price-s.cost)/s.cost*100).toFixed(1):0;
+      lines.push(`- ${s.name}(${s.code||''}): ${s.shares}股, 均價${fmtTW(s.cost)}, 現價${fmtTW(s.price)}, ${ret>=0?'+':''}${ret}%`);
+    });
+    lines.push('');
+  }
+  if (portfolio.us.length){
+    lines.push('美股持倉：');
+    portfolio.us.forEach(s=>{
+      const ret = s.cost?((s.price-s.cost)/s.cost*100).toFixed(1):0;
+      lines.push(`- ${s.name}(${s.code}): ${s.shares}股, 均價${fmtUS(s.cost)}, 現價${fmtUS(s.price)}, ${ret>=0?'+':''}${ret}%`);
+    });
+  }
+  return lines.join('\n');
+}
+
+function openClaude(type){
+  document.getElementById('bubbleMenu').classList.remove('open');
+  const ctx = buildContext();
+  const prompts = {
+    portfolio: ctx+'\n\n請用繁體中文分析這個投資組合，包括：整體健康度、最大風險點、建議行動。',
+    risk: ctx+'\n\n請用繁體中文列出這個組合的風險警示，並給出具體停損建議。',
+    buy: ctx+'\n\n根據這個組合，請用繁體中文建議現在最值得加碼或新布局的標的，給出理由和建議價位。',
+  };
+  window.open('https://claude.ai/new?q='+encodeURIComponent(prompts[type]||prompts.portfolio),'_blank');
+}
+
+// ── DEMO ──
+function loadDemo(){
+  document.getElementById('landing').style.display='none';
+  portfolio = {
+    name:'範例組合',
+    cashTWD:50000, cashUSD:0,
+    tw:[
+      {code:'0050',name:'元大台灣50',shares:1000,cost:72,price:97.3,type:'存股',market:'tw'},
+      {code:'2330',name:'台積電',shares:10,cost:580,price:950,type:'存股',market:'tw'},
+      {code:'2454',name:'聯發科',shares:5,cost:900,price:1080,type:'波段',market:'tw'},
+      {code:'5292',name:'華懋',shares:20,cost:240,price:220,type:'波段',market:'tw'},
+    ],
+    us:[
+      {code:'QQQ',name:'Invesco QQQ',shares:2,cost:420,price:714,type:'存股',market:'us'},
+      {code:'NVDA',name:'NVIDIA',shares:5,cost:180,price:220,type:'波段',market:'us'},
+      {code:'TSLA',name:'Tesla',shares:1,cost:200,price:418,type:'波段',market:'us'},
+    ]
+  };
+  document.getElementById('dashboard').style.display='block';
+  document.getElementById('claudeBubble').style.display='flex';
+  document.getElementById('dashTitle').textContent=portfolio.name;
+  document.getElementById('updateTime').textContent=new Date().toLocaleString('zh-TW',{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'});
+  renderDashboard();
+}
+</script>
+</body>
+</html>
