@@ -522,7 +522,7 @@ function showSetup() {
 }
 
 function backToSetup() {
-  saveData(); // save before going back
+  if(typeof saveData==='function') saveData();
   document.getElementById('dashboard').style.display = 'none';
   document.getElementById('setup').style.display = 'block';
   document.getElementById('claudeBubble').style.display = 'none';
@@ -688,6 +688,7 @@ function generateDashboard() {
     {year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'});
 
   renderDashboard();
+  setTimeout(saveData, 400);
 }
 
 // ── RENDER DASHBOARD ──
@@ -1035,14 +1036,6 @@ function clearData() {
   localStorage.removeItem(STORAGE_KEY);
   document.getElementById('savebar').style.display = 'none';
   alert('已清除！下次請重新輸入持倉。');
-}
-
-// Auto-save after generating dashboard
-const _origGenerate = generateDashboard;
-function generateDashboard() {
-  _origGenerate();
-  // Save after a short delay to ensure portfolio is populated
-  setTimeout(saveData, 500);
 }
 
 // Check for saved data on page load
