@@ -205,6 +205,22 @@ body::before{content:'';position:fixed;inset:0;pointer-events:none;z-index:999;o
 @keyframes fadeUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
 @keyframes spin{to{transform:rotate(360deg)}}
 
+/* ── SAVE/LOAD ── */
+.save-bar{display:flex;align-items:center;gap:.75rem;background:rgba(45,212,160,.08);border:1px solid rgba(45,212,160,.2);border-radius:8px;padding:.6rem 1rem;margin-bottom:1.25rem;font-family:var(--mono);font-size:.68rem}
+.save-bar .save-icon{font-size:1rem}
+.save-bar .save-msg{flex:1;color:var(--green)}
+.save-bar .save-time{color:var(--muted);font-size:.62rem}
+.save-btn-sm{font-family:var(--mono);font-size:.6rem;letter-spacing:.06em;padding:.3rem .75rem;border-radius:5px;border:1px solid rgba(45,212,160,.35);background:rgba(45,212,160,.08);color:var(--green);cursor:pointer;transition:all .15s}
+.save-btn-sm:hover{background:rgba(45,212,160,.18)}
+.clear-btn-sm{font-family:var(--mono);font-size:.6rem;letter-spacing:.06em;padding:.3rem .75rem;border-radius:5px;border:1px solid var(--border);background:none;color:var(--muted);cursor:pointer;transition:all .15s}
+.clear-btn-sm:hover{border-color:var(--red);color:var(--red)}
+.restore-banner{background:var(--surface);border:1px solid rgba(108,99,255,.3);border-radius:10px;padding:1.25rem 1.5rem;margin-bottom:1.5rem;display:flex;align-items:center;gap:1rem;animation:fadeUp .3s ease}
+.restore-banner .rb-icon{font-size:1.5rem;flex-shrink:0}
+.restore-banner .rb-body{flex:1}
+.restore-banner .rb-body h4{font-size:.85rem;font-weight:600;margin-bottom:.2rem}
+.restore-banner .rb-body p{font-size:.7rem;color:var(--muted)}
+.restore-banner .rb-btns{display:flex;gap:.5rem;flex-shrink:0}
+
 /* mobile */
 @media(max-width:768px){
   .features{grid-template-columns:1fr}
@@ -249,6 +265,19 @@ body::before{content:'';position:fixed;inset:0;pointer-events:none;z-index:999;o
 
 <!-- ══ SETUP ══ -->
 <div id="setup">
+  <div id="restoreBanner" style="display:none">
+    <div class="restore-banner">
+      <div class="rb-icon">💾</div>
+      <div class="rb-body">
+        <h4>找到上次儲存的資料</h4>
+        <p id="restoreDesc">—</p>
+      </div>
+      <div class="rb-btns">
+        <button class="btn-primary" style="padding:.45rem 1rem;font-size:.7rem" onclick="restoreData()">還原</button>
+        <button class="btn-secondary" style="padding:.45rem 1rem;font-size:.7rem" onclick="dismissRestore()">從頭開始</button>
+      </div>
+    </div>
+  </div>
   <div class="setup-header">
     <h2>建立你的儀表板</h2>
     <p>填入持倉資料，幾秒鐘生成專屬追蹤頁面</p>
@@ -394,7 +423,16 @@ body::before{content:'';position:fixed;inset:0;pointer-events:none;z-index:999;o
     <button class="tab-btn" data-tab="analysis">智能分析</button>
   </div>
 
-  <div style="padding-top:1.5rem">
+  <div id="savebar" style="display:none;padding-top:1.25rem">
+    <div class="save-bar">
+      <span class="save-icon">💾</span>
+      <span class="save-msg">資料已儲存到瀏覽器</span>
+      <span class="save-time" id="saveTime">—</span>
+      <button class="save-btn-sm" onclick="saveData()">立即儲存</button>
+      <button class="clear-btn-sm" onclick="clearData()">清除資料</button>
+    </div>
+  </div>
+  <div style="padding-top:.5rem">
 
     <!-- Overview Tab -->
     <div class="tab-panel active" id="tab-overview">
@@ -484,6 +522,7 @@ function showSetup() {
 }
 
 function backToSetup() {
+  saveData(); // save before going back
   document.getElementById('dashboard').style.display = 'none';
   document.getElementById('setup').style.display = 'block';
   document.getElementById('claudeBubble').style.display = 'none';
@@ -939,6 +978,87 @@ function openClaude(type){
   };
   window.open('https://claude.ai/new?q='+encodeURIComponent(prompts[type]||prompts.portfolio),'_blank');
 }
+
+// ── SAVE / LOAD ──
+const STORAGE_KEY = 'portfolio_tracker_data';
+
+function saveData() {
+  const data = {
+    portfolio,
+    savedAt: new Date().toISOString(),
+    version: 1
+  };
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    const timeStr = new Date().toLocaleString('zh-TW',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'});
+    document.getElementById('saveTime').textContent = '上次儲存 ' + timeStr;
+    document.getElementById('savebar').style.display = 'block';
+  } catch(e) {
+    console.warn('儲存失敗:', e);
+  }
+}
+
+function loadSavedData() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return null;
+    return JSON.parse(raw);
+  } catch(e) { return null; }
+}
+
+function restoreData() {
+  const saved = loadSavedData();
+  if (!saved) return;
+  portfolio = saved.portfolio;
+  document.getElementById('restoreBanner').style.display = 'none';
+
+  // Go straight to dashboard
+  document.getElementById('setup').style.display = 'none';
+  document.getElementById('dashboard').style.display = 'block';
+  document.getElementById('claudeBubble').style.display = 'flex';
+  document.getElementById('dashTitle').textContent = portfolio.name;
+  document.getElementById('updateTime').textContent = new Date().toLocaleString('zh-TW',
+    {year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'});
+
+  const saveTime = new Date(saved.savedAt).toLocaleString('zh-TW',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'});
+  document.getElementById('saveTime').textContent = '上次儲存 ' + saveTime;
+  document.getElementById('savebar').style.display = 'block';
+  renderDashboard();
+}
+
+function dismissRestore() {
+  document.getElementById('restoreBanner').style.display = 'none';
+}
+
+function clearData() {
+  if (!confirm('確定要清除所有儲存的資料嗎？')) return;
+  localStorage.removeItem(STORAGE_KEY);
+  document.getElementById('savebar').style.display = 'none';
+  alert('已清除！下次請重新輸入持倉。');
+}
+
+// Auto-save after generating dashboard
+const _origGenerate = generateDashboard;
+function generateDashboard() {
+  _origGenerate();
+  // Save after a short delay to ensure portfolio is populated
+  setTimeout(saveData, 500);
+}
+
+// Check for saved data on page load
+window.addEventListener('load', () => {
+  const saved = loadSavedData();
+  if (saved && saved.portfolio) {
+    const p = saved.portfolio;
+    const twCount = p.tw?.length || 0;
+    const usCount = p.us?.length || 0;
+    const savedAt = new Date(saved.savedAt).toLocaleString('zh-TW',
+      {month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
+    document.getElementById('restoreDesc').textContent =
+      `${p.name} · 台股 ${twCount} 檔 · 美股 ${usCount} 檔 · 儲存於 ${savedAt}`;
+    document.getElementById('restoreBanner').style.display = 'block';
+  }
+});
 
 // ── DEMO ──
 function loadDemo(){
