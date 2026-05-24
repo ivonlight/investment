@@ -781,6 +781,11 @@ function clearSave(){
   if(!confirm('確定要清除儲存的資料嗎？'))return;
   localStorage.removeItem(SK);
   document.getElementById('saveBar').style.display='none';
+  // Go back to landing
+  document.getElementById('dashboard').style.display='none';
+  document.getElementById('claudeBubble').style.display='none';
+  document.getElementById('setup').style.display='none';
+  document.getElementById('landing').style.display='flex';
 }
 function checkRestore(){
   try{
@@ -813,6 +818,34 @@ function restoreData(){
     window.scrollTo(0,0);
   }catch(e){alert('還原失敗，請重新輸入持倉。');}
 }
+
+// ── AUTO RESTORE ON PAGE LOAD ──
+window.addEventListener('load', () => {
+  try {
+    const raw = localStorage.getItem(SK);
+    if (!raw) return;
+    const d = JSON.parse(raw);
+    if (!d || !d.pf || (!d.pf.tw?.length && !d.pf.us?.length)) return;
+
+    // Has saved data → skip landing, go straight to dashboard
+    pf = d.pf;
+    document.getElementById('landing').style.display = 'none';
+    document.getElementById('dashboard').style.display = 'block';
+    document.getElementById('claudeBubble').style.display = 'flex';
+    document.getElementById('dashTitle').textContent = pf.name;
+    document.getElementById('updTime').textContent = new Date().toLocaleString('zh-TW',
+      {year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'});
+    const t = new Date(d.savedAt).toLocaleString('zh-TW',
+      {month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'});
+    document.getElementById('saveTime').textContent = '上次儲存 ' + t;
+    document.getElementById('saveBar').style.display = 'flex';
+    renderDash();
+    window.scrollTo(0,0);
+  } catch(e) {
+    // If restore fails, just show landing normally
+    console.warn('Auto restore failed:', e);
+  }
+});
 
 // ── DEMO ──
 function loadDemo(){
